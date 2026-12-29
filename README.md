@@ -16,13 +16,15 @@ Configuración completa de mi portátil con Kali Linux para practicar hacking é
 8. [Escritorio Xfce](#escritorio-xfce)
 9. [Pantalla y suspensión](#pantalla-y-suspensión)
 10. [Desbloqueo del disco con el TPM](#desbloqueo-del-disco-con-el-tpm)
-11. [Pendiente](#pendiente)
+11. [Acceso remoto: SSH por Tailscale](#acceso-remoto-ssh-por-tailscale)
+12. [Pendiente](#pendiente)
 
 ## La máquina
 
 - MSI Modern 15 B12M, 16 GB de RAM, SSD de 512 GB, CPU Intel con VT-x.
 - Kali rolling con Xfce sobre X11. Usuario `raul`, shell zsh.
-- Disco cifrado con LUKS y LVM: **tras cada reinicio hay que escribir la clave delante del equipo**, y hasta entonces no hay acceso remoto. Para evitarlo está preparado, pero todavía sin ejecutar, el [desbloqueo con el TPM](#desbloqueo-del-disco-con-el-tpm).
+- Disco cifrado con LUKS y LVM: al arrancar se abre solo con el [chip TPM](#desbloqueo-del-disco-con-el-tpm), sin escribir la clave. La contraseña del disco sigue valiendo como respaldo.
+- La WiFi y Tailscale se conectan solas al arrancar, antes de iniciar sesión. SSH todavía no está activado: ver [Acceso remoto](#acceso-remoto-ssh-por-tailscale).
 - La pantalla está rota: se usa siempre con la tapa cerrada, monitor en `HDMI-1`, teclado y ratón externos. No debe suspenderse nunca.
 
 ## Reconstruir desde cero
@@ -76,7 +78,7 @@ Configuración completa de mi portátil con Kali Linux para practicar hacking é
 
    Antes de aceptar la huella de GitHub, compararla con la de su [documentación](https://docs.github.com/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints).
 
-10. 👤 Conectar Tailscale: `sudo tailscale up`
+10. 👤 Conectar Tailscale: `sudo tailscale up`. Comprobar también que la WiFi conecta sin iniciar sesión, como explica [La red al arrancar](#la-red-al-arrancar).
 
 11. 👤 Primer punto de restauración: `sudo timeshift --create --comments "Kali limpio"`
 
@@ -86,7 +88,13 @@ Configuración completa de mi portátil con Kali Linux para practicar hacking é
     sudo ~/.local/bin/disco-tpm.sh
     ```
 
-13. Cerrar sesión, volver a entrar y comprobar:
+13. 👤 Activar SSH y el firewall. Antes hay que guardar la clave pública del Mac en `~/.ssh/authorized_keys`; los pasos completos están en [Acceso remoto](#acceso-remoto-ssh-por-tailscale). Hacerlo estando delante del equipo:
+
+    ```bash
+    sudo ~/.local/bin/acceso-remoto.sh
+    ```
+
+14. Cerrar sesión, volver a entrar y comprobar:
 
     ```bash
     ~/dotfiles/link.sh                      # todo "ok"
@@ -127,11 +135,12 @@ Como son enlaces, editar `~/.config/kitty/kitty.conf` es editar el repositorio.
 | flatpak | Aplicaciones Flatpak (ninguna por ahora) | apt |
 | bat, eza | `cat` y `ls` con colores | apt |
 | fzf | Búsqueda en historial y archivos | apt |
-| ufw | Firewall, sin activar | apt |
+| ufw | Firewall. Sin activar; lo activa `bin/acceso-remoto.sh` | apt |
+| openssh-server | Servidor SSH. Sin activar; lo activa `bin/acceso-remoto.sh` | Viene con Kali |
 | seclists, wordlists | Listas de palabras; `rockyou.txt` descomprimido | apt |
 | Starship | Prompt | Versión oficial en `~/.local/bin` |
 | Tailscale | Red privada para el acceso remoto; instalado y conectado | Script oficial |
-| clevis | Abre el disco con el TPM. Opcional, aún sin instalar | Lo instala `bin/disco-tpm.sh` |
+| clevis | Abre el disco con el TPM. Instalado (25-1) y en uso | Lo instala `bin/disco-tpm.sh` |
 | Claude Code | Asistente | Script oficial |
 
 **Starship no está en los repositorios de Kali.** Si se pide a apt junto a otros paquetes, apt cancela la orden entera y no instala ninguno. Por eso `install.sh` va uno a uno y descarga Starship de GitHub comprobando su SHA-256.
@@ -273,9 +282,9 @@ Se cambian con clic derecho en el escritorio → Ajustes del escritorio, carpeta
 
 ## Desbloqueo del disco con el TPM
 
-> Estado: script preparado, **aún no ejecutado**. Ver [Pendiente](#pendiente).
+> Estado: **hecho el 2026-12-29**. Tras reiniciar, el disco se abrió solo.
 
-**Para qué sirve.** El disco está cifrado y el arranque se detiene a pedir la clave. Si el portátil se reinicia estando lejos, no arranca nada más, tampoco Tailscale ni SSH. Con `bin/disco-tpm.sh`, el disco se abre solo y esos servicios pueden arrancar sin nadie delante (SSH está todavía sin activar).
+**Para qué sirve.** El disco está cifrado y, sin esto, el arranque se detiene a pedir la clave. Si el portátil se reiniciara estando lejos, no arrancaría nada más, tampoco Tailscale ni SSH. Con `bin/disco-tpm.sh`, el disco se abre solo y esos servicios pueden arrancar sin nadie delante (SSH está todavía sin activar).
 
 Wake-on-LAN no lo resuelve: el equipo solo usa WiFi, esa WiFi solo lo despertaría de la suspensión, y la suspensión está bloqueada.
 
@@ -306,7 +315,7 @@ sudo ~/.local/bin/disco-tpm.sh
 sudo ~/.local/bin/disco-tpm.sh --estado   # "Ranura N: el TPM abre /dev/..."
 ```
 
-La prueba definitiva es reiniciar **estando delante**. Debería llegar a la pantalla de inicio de sesión sin pedir la clave del disco. La contraseña del usuario se sigue pidiendo ahí.
+La prueba definitiva es reiniciar **estando delante** (en esta máquina ya se hizo y funcionó). Debe llegar a la pantalla de inicio de sesión sin pedir la clave del disco. La contraseña del usuario se sigue pidiendo ahí.
 
 ### Deshacer
 
@@ -319,15 +328,98 @@ Hay que responder `y` cuando pida confirmación y, si la pide, escribir la contr
 
 Si vuelve a pedir la contraseña tras cambiar la BIOS o Secure Boot, usa `--deshacer` y ejecuta el script otra vez sin opciones.
 
+## Acceso remoto: SSH por Tailscale
+
+> Estado: script preparado, **aún no ejecutado ni probado desde el Mac**. Ver [Pendiente](#pendiente).
+
+**Para qué sirve.** Permite abrir una terminal de este equipo desde el Mac, también fuera de casa. Tailscale crea una red privada entre los dos equipos y SSH da la terminal.
+
+`bin/acceso-remoto.sh` hace dos cosas:
+
+- **Firewall (ufw):** bloquea todo lo que intente entrar, salvo lo que llegue por `tailscale0`, la interfaz de red de Tailscale. Lo que sale no se limita. Tampoco se podrá entrar desde la red local, solo por Tailscale.
+- **SSH:** crea `/etc/ssh/sshd_config.d/00-solo-claves.conf`, que exige una clave SSH, rechaza las contraseñas y no deja entrar como `root`. Después activa el servicio, también para los próximos arranques.
+
+La regla de ufw permite todo lo que llegue por Tailscale, no solo SSH: los dispositivos de esa red pueden llegar a cualquier servicio que escuche en ella.
+
+### La red al arrancar
+
+Para entrar tras un reinicio, la WiFi y Tailscale deben conectarse antes de iniciar sesión. En esta máquina ya ocurre, porque la contraseña de la WiFi está guardada para todo el sistema y no solo para el usuario. Se comprueba así (el nombre de la red sale con la primera orden; no lo subas aquí):
+
+```bash
+nmcli connection show
+nmcli -f connection.autoconnect,connection.permissions,802-11-wireless-security.psk-flags connection show "__NOMBRE_WIFI__"
+systemctl is-enabled tailscaled     # enabled
+```
+
+Debe salir `yes`, `--` (vacío: vale para todos los usuarios) y `0` (contraseña guardada en el sistema). Si no, en Conexiones de red → la WiFi → General, marca "Todos los usuarios pueden conectarse a esta red", y en Seguridad WiFi elige guardar la contraseña para todos los usuarios.
+
+### Configurar
+
+Haz la primera vez **delante del equipo**, por si hay que deshacerlo.
+
+1. En el Mac, muestra la clave pública. Si no existe, créala antes con `ssh-keygen -t ed25519`:
+
+   ```bash
+   cat ~/.ssh/id_ed25519.pub
+   ```
+
+   Usa solo el archivo terminado en `.pub`. El otro es la clave privada y no debe salir del Mac.
+
+2. En Kali, guarda esa línea en `authorized_keys`, la lista de claves que pueden entrar:
+
+   ```bash
+   mkdir -p ~/.ssh && chmod 700 ~/.ssh
+   nano ~/.ssh/authorized_keys       # pegar la línea completa y guardar
+   chmod 600 ~/.ssh/authorized_keys
+   ```
+
+3. En Kali, con Tailscale conectado:
+
+   ```bash
+   sudo ~/.local/bin/acceso-remoto.sh
+   ```
+
+   Si falta la clave o la interfaz de Tailscale, el script se para sin cambiar nada. Se puede ejecutar varias veces.
+
+### Comprobar
+
+Al terminar, el script debe mostrar `permitrootlogin no`, `pubkeyauthentication yes`, `passwordauthentication no`, `kbdinteractiveauthentication no`, el firewall activo y `active`. Para volver a verlo:
+
+```bash
+sudo ufw status verbose
+systemctl is-enabled ssh; systemctl is-active ssh     # enabled, active
+tailscale ip -4                                       # dirección de Kali en Tailscale
+```
+
+Desde el Mac, con Tailscale conectado:
+
+```bash
+ssh raul@__IP_TAILSCALE_DE_KALI__
+ssh -o PubkeyAuthentication=no raul@__IP_TAILSCALE_DE_KALI__     # debe dar "Permission denied"
+```
+
+La primera vez, SSH enseña la huella del equipo. Antes de aceptarla, compárala con la que muestra esta orden en Kali para el mismo tipo de clave:
+
+```bash
+for f in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -lf "$f"; done
+```
+
+Por último, reinicia Kali y vuelve a entrar desde el Mac **sin iniciar sesión en Kali**: así se prueban juntos el TPM, la WiFi, Tailscale y SSH. No subas direcciones, claves ni huellas a este repositorio.
+
+### Deshacer
+
+```bash
+sudo ~/.local/bin/acceso-remoto.sh --deshacer
+```
+
+Apaga SSH, borra su archivo de configuración y desactiva el firewall. Si se ejecuta por SSH, se pierde el acceso remoto. La regla de `tailscale0` queda guardada en ufw, sin efecto mientras esté desactivado, y `~/.ssh/authorized_keys` no se toca.
+
 ## Pendiente
 
-- [ ] Ejecutar `disco-tpm.sh` y comprobar un reinicio estando delante.
 - [ ] Copiar los 19 fondos a `/usr/share/backgrounds/kali-16x9` con la orden de [Fondos de pantalla](#fondos-de-pantalla).
 - [ ] Probar `install.sh` completo: nunca se ha ejecutado entero en esta máquina. ufw, seclists, bat, eza y fzf ya están instalados con apt.
-- [ ] SSH desde el Mac, solo con clave y por Tailscale.
+- [ ] Guardar la clave pública del Mac y ejecutar `acceso-remoto.sh`, que activa SSH y ufw. Después, probar la conexión desde el Mac, también tras un reinicio. Pasos en [Acceso remoto](#acceso-remoto-ssh-por-tailscale).
 - [ ] RustDesk por Tailscale.
-- [ ] Activar ufw **después** de comprobar el acceso remoto; permitir la entrada solo por `tailscale0`.
-- [ ] VPN de TryHackMe y Hack The Box, y reescribir `vpn.sh` y `new.sh` de la rama `bspwm`. Los antiguos no valen: uno mata procesos con `kill -9` y el otro borra las reglas de ufw.
+- [ ] VPN de TryHackMe y Hack The Box, y reescribir `vpn.sh` y `new.sh` de la rama `bspwm`. Los antiguos no valen: uno mata procesos con `kill -9` y el otro borra las reglas de ufw. Con ufw activado, las conexiones que entren por la VPN (por ejemplo, una reverse shell) quedarán bloqueadas hasta añadir una regla para ellas.
 - [ ] Máquinas virtuales Windows con KVM y virt-manager.
 - [ ] BIOS: ver si existe "Restore on AC Power Loss".
-- [ ] Comprobar tras un reinicio que el monitor y el panel salen bien.
