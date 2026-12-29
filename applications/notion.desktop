@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Notion
+Comment=Notas y pasos a seguir
+Exec=/home/raul/.local/bin/notion
+Icon=accessories-text-editor
+Categories=Office;
+StartupWMClass=Notion
+Terminal=false

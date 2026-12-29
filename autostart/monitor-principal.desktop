@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Monitor principal
+Comment=Usa HDMI-1 como pantalla principal si esta conectado
+Exec=sh -c "sleep 2; /home/raul/.local/bin/monitor-principal.sh"
+OnlyShowIn=XFCE;

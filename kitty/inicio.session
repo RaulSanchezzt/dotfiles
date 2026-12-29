@@ -1,0 +1,17 @@
+new_tab Claude
+cd ~
+launch zsh -ic "claude; exec zsh"
+
+new_tab Terminal 1
+cd ~
+launch zsh
+
+new_tab Terminal 2
+cd ~
+launch zsh
+
+new_tab Terminal 3
+cd ~
+launch zsh
+
+focus_tab 0

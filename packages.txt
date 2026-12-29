@@ -1,0 +1,17 @@
+# Paquetes de apt que se añaden a la instalación estándar de Kali (uno por línea)
+git
+jq
+curl
+flatpak
+timeshift
+chromium
+kitty
+alacritty
+tmux
+fonts-hack
+ufw
+seclists
+wordlists
+bat
+eza
+fzf

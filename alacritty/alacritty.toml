@@ -1,0 +1,60 @@
+# Cada ventana abre su propia sesion de tmux, que se cierra con la ventana
+[terminal.shell]
+program = "/usr/bin/tmux"
+args = ["new-session", ";", "set-option", "destroy-unattached", "on"]
+
+[env]
+TERM = "alacritty"
+
+[window]
+opacity = 0.92
+padding = { x = 8, y = 8 }
+dimensions = { columns = 120, lines = 32 }
+
+[font]
+size = 11
+normal = { family = "Hack", style = "Regular" }
+bold = { family = "Hack", style = "Bold" }
+italic = { family = "Hack", style = "Italic" }
+
+[cursor]
+style = { shape = "Block", blinking = "On" }
+
+[colors.primary]
+background = "0x0D0F12"
+foreground = "0xE6E6E6"
+
+[colors.cursor]
+cursor = "0x00FF66"
+text = "0x0D0F12"
+
+[colors.bright]
+black = "0x198388"
+blue = "0x277FFF"
+cyan = "0x05A1F7"
+green = "0x47D4B9"
+magenta = "0x962AC3"
+red = "0xEC0101"
+white = "0xFFFFFF"
+yellow = "0xFF8A18"
+
+[colors.normal]
+black = "0x1F2229"
+blue = "0x367BF0"
+cyan = "0x49AEE6"
+green = "0x5EBDAB"
+magenta = "0x9755B3"
+red = "0xD41919"
+white = "0xE6E6E6"
+yellow = "0xFEA44C"
+
+# Atajos: envian a tmux su prefijo (Ctrl+B) y la tecla correspondiente
+[keyboard]
+bindings = [
+  { key = "T", mods = "Control|Shift", chars = "\u0002c" },
+  { key = "W", mods = "Control|Shift", chars = "\u0002x" },
+  { key = "R", mods = "Control|Shift", chars = "\u0002%" },
+  { key = "D", mods = "Control|Shift", chars = "\u0002\"" },
+  { key = "Tab", mods = "Control", chars = "\u0002n" },
+  { key = "Tab", mods = "Control|Shift", chars = "\u0002p" },
+]

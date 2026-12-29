@@ -1,0 +1,8 @@
+#!/bin/sh
+# Notion web oficial. Con Chromium se abre como app; si no, en una ventana de Firefox.
+URL="${1:-https://www.notion.so/login}"
+if command -v chromium >/dev/null; then
+    exec chromium --app="$URL" --class=Notion
+else
+    exec firefox --new-window "$URL"
+fi

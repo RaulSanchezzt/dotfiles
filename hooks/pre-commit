@@ -1,0 +1,8 @@
+#!/bin/bash
+# Repositorio público: frena el commit si parece incluir algo privado.
+malos=$(git diff --cached --name-only --diff-filter=ACMR | grep -E '\.(ovpn|pem|key|kdbx)$|(^|/)(id_[a-z0-9]+|\.claude\.json|\.credentials\.json|\.env|\.zsh_history)$')
+texto=$(git diff --cached -U0 --diff-filter=ACMR -- . ':!hooks/pre-commit' | grep -E '^\+' |
+    grep -nE -- '-----BEGIN [A-Z ]*PRIVATE KEY|gh[pousr]_[A-Za-z0-9]{20}|github_pat_|sk-ant-|tskey-|AKIA[0-9A-Z]{16}|(notion\.(so|com)|notion\.site)/[^ ]*[0-9a-f]{32}|@gmail\.com')
+[ -z "$malos$texto" ] && exit 0
+echo "Commit cancelado: posible dato privado"; echo "$malos"; echo "$texto" | cut -c1-60
+exit 1
