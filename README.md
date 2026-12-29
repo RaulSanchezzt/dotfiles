@@ -15,13 +15,14 @@ Configuración completa de mi portátil con Kali Linux para practicar hacking é
 7. [Atajos de teclado](#atajos-de-teclado)
 8. [Escritorio Xfce](#escritorio-xfce)
 9. [Pantalla y suspensión](#pantalla-y-suspensión)
-10. [Pendiente](#pendiente)
+10. [Desbloqueo del disco con el TPM](#desbloqueo-del-disco-con-el-tpm)
+11. [Pendiente](#pendiente)
 
 ## La máquina
 
 - MSI Modern 15 B12M, 16 GB de RAM, SSD de 512 GB, CPU Intel con VT-x.
 - Kali rolling con Xfce sobre X11. Usuario `raul`, shell zsh.
-- Disco cifrado con LUKS y LVM: **tras cada reinicio hay que escribir la clave delante del equipo**; hasta entonces no hay acceso remoto.
+- Disco cifrado con LUKS y LVM: **tras cada reinicio hay que escribir la clave delante del equipo**, y hasta entonces no hay acceso remoto. Para evitarlo está preparado, pero todavía sin ejecutar, el [desbloqueo con el TPM](#desbloqueo-del-disco-con-el-tpm).
 - La pantalla está rota: se usa siempre con la tapa cerrada, monitor en `HDMI-1`, teclado y ratón externos. No debe suspenderse nunca.
 
 ## Reconstruir desde cero
@@ -79,7 +80,13 @@ Configuración completa de mi portátil con Kali Linux para practicar hacking é
 
 11. 👤 Primer punto de restauración: `sudo timeshift --create --comments "Kali limpio"`
 
-12. Cerrar sesión, volver a entrar y comprobar:
+12. 👤 Opcional: abrir el disco al arrancar sin escribir la clave. Leer antes los riesgos en [Desbloqueo del disco con el TPM](#desbloqueo-del-disco-con-el-tpm) y hacerlo con la máquina ya actualizada:
+
+    ```bash
+    sudo ~/.local/bin/disco-tpm.sh
+    ```
+
+13. Cerrar sesión, volver a entrar y comprobar:
 
     ```bash
     ~/dotfiles/link.sh                      # todo "ok"
@@ -123,7 +130,8 @@ Como son enlaces, editar `~/.config/kitty/kitty.conf` es editar el repositorio.
 | ufw | Firewall, sin activar | apt |
 | seclists, wordlists | Listas de palabras; `rockyou.txt` descomprimido | apt |
 | Starship | Prompt | Versión oficial en `~/.local/bin` |
-| Tailscale | Red privada para el acceso remoto | Script oficial |
+| Tailscale | Red privada para el acceso remoto; instalado y conectado | Script oficial |
+| clevis | Abre el disco con el TPM. Opcional, aún sin instalar | Lo instala `bin/disco-tpm.sh` |
 | Claude Code | Asistente | Script oficial |
 
 **Starship no está en los repositorios de Kali.** Si se pide a apt junto a otros paquetes, apt cancela la orden entera y no instala ninguno. Por eso `install.sh` va uno a uno y descarga Starship de GitHub comprobando su SHA-256.
@@ -263,9 +271,59 @@ Se cambian con clic derecho en el escritorio → Ajustes del escritorio, carpeta
 - **`bin/monitor-principal.sh`**: con la tapa cerrada usa solo `HDMI-1`; abierta, añade la del portátil a la derecha; sin monitor, enciende la del portátil. Se lanza al iniciar sesión.
 - **`bin/no-suspender.sh`** (con sudo): ignora la tapa en `/etc/systemd/logind.conf.d/50-tapa-cerrada.conf`, bloquea la suspensión y la hibernación, y apaga el equipo con batería crítica. Se deshace con `sudo no-suspender.sh --deshacer`.
 
+## Desbloqueo del disco con el TPM
+
+> Estado: script preparado, **aún no ejecutado**. Ver [Pendiente](#pendiente).
+
+**Para qué sirve.** El disco está cifrado y el arranque se detiene a pedir la clave. Si el portátil se reinicia estando lejos, no arranca nada más, tampoco Tailscale ni SSH. Con `bin/disco-tpm.sh`, el disco se abre solo y esos servicios pueden arrancar sin nadie delante (SSH está todavía sin activar).
+
+Wake-on-LAN no lo resuelve: el equipo solo usa WiFi, esa WiFi solo lo despertaría de la suspensión, y la suspensión está bloqueada.
+
+**Cómo funciona.** El TPM 2.0 es un chip que guarda claves. El programa `clevis` añade al disco una segunda clave que el chip solo entrega si no ha cambiado el estado de Secure Boot (es el registro PCR 7, banco sha256). La contraseña de siempre sigue valiendo: si el TPM falla, el arranque la pide.
+
+### Riesgos
+
+- **Si roban el portátil entero, el disco se abre sin la clave.** Secure Boot está desactivado, así que nada impide arrancar otro sistema o modificar el arranque para llegar a los datos. Solo protege bien si se llevan el disco sin el portátil.
+- Un cambio en la BIOS o en Secure Boot puede hacer que vuelva a pedir la contraseña. No la olvides.
+- El script guarda en `/root/luks-cabecera-FECHA.img` una copia de la cabecera del disco, que sirve para repararlo si se daña. Es privada: **no se sube nunca a este repositorio**.
+
+### Configurar
+
+Hace falta internet, un disco LUKS2 y un TPM 2.0; el script comprueba estos dos últimos.
+
+```bash
+sudo ~/.local/bin/disco-tpm.sh
+```
+
+1. Copia la cabecera del disco en `/root`.
+2. Instala `clevis-luks`, `clevis-tpm2` y `clevis-initramfs` con apt. Por eso no están en `packages.txt`.
+3. Guarda la clave en el TPM y prueba que abre el disco. Aquí pide la contraseña **actual del disco**, la del arranque.
+4. Regenera el arranque del kernel en uso. Los demás kernels instalados no se tocan y siguen pidiendo la contraseña.
+
+### Comprobar
+
+```bash
+sudo ~/.local/bin/disco-tpm.sh --estado   # "Ranura N: el TPM abre /dev/..."
+```
+
+La prueba definitiva es reiniciar **estando delante**. Debería llegar a la pantalla de inicio de sesión sin pedir la clave del disco. La contraseña del usuario se sigue pidiendo ahí.
+
+### Deshacer
+
+```bash
+sudo ~/.local/bin/disco-tpm.sh --deshacer
+sudo ~/.local/bin/disco-tpm.sh --estado   # "Sin configurar"
+```
+
+Hay que responder `y` cuando pida confirmación y, si la pide, escribir la contraseña del disco. Si se responde otra cosa no se borra nada, aunque el script diga "Hecho"; por eso conviene mirar `--estado`. Los paquetes de clevis y la copia de la cabecera se quedan.
+
+Si vuelve a pedir la contraseña tras cambiar la BIOS o Secure Boot, usa `--deshacer` y ejecuta el script otra vez sin opciones.
+
 ## Pendiente
 
-- [ ] Ejecutar `install.sh` en esta máquina: faltan ufw, seclists, bat, eza, fzf y copiar los fondos.
+- [ ] Ejecutar `disco-tpm.sh` y comprobar un reinicio estando delante.
+- [ ] Copiar los 19 fondos a `/usr/share/backgrounds/kali-16x9` con la orden de [Fondos de pantalla](#fondos-de-pantalla).
+- [ ] Probar `install.sh` completo: nunca se ha ejecutado entero en esta máquina. ufw, seclists, bat, eza y fzf ya están instalados con apt.
 - [ ] SSH desde el Mac, solo con clave y por Tailscale.
 - [ ] RustDesk por Tailscale.
 - [ ] Activar ufw **después** de comprobar el acceso remoto; permitir la entrada solo por `tailscale0`.
