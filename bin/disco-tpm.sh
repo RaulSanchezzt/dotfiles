@@ -28,6 +28,7 @@ case "${1:-}" in
 --deshacer)
     s=$(ranura); [ -n "$s" ] || { echo "No hay nada que deshacer"; exit 0; }
     clevis luks unbind -d "$DEV" -s "$s"
+    [ -z "$(ranura)" ] || { echo "Cancelado: la clave del TPM sigue puesta"; exit 1; }
     echo "Hecho: el arranque volverá a pedir la contraseña"
     exit 0 ;;
 "") ;;
