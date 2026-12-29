@@ -98,21 +98,21 @@
       <property name="border" type="int" value="0"/>
       <property name="bars" type="int" value="1"/>
       <property name="foreground-1" type="array">
-        <value type="double" value="0.15294117647058825"/>
-        <value type="double" value="0.46666666666666656"/>
-        <value type="double" value="1"/>
+        <value type="double" value="0"/>
+        <value type="double" value="0.59999999999999998"/>
+        <value type="double" value="0.25"/>
         <value type="double" value="1"/>
       </property>
       <property name="foreground-2" type="array">
         <value type="double" value="0"/>
         <value type="double" value="1"/>
-        <value type="double" value="0.8784313725490196"/>
+        <value type="double" value="0.40000000000000002"/>
         <value type="double" value="1"/>
       </property>
       <property name="bars-color" type="array">
         <value type="double" value="0"/>
         <value type="double" value="1"/>
-        <value type="double" value="0.8784313725490196"/>
+        <value type="double" value="0.40000000000000002"/>
         <value type="double" value="1"/>
       </property>
       <property name="per-core" type="int" value="0"/>
