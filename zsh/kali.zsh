@@ -33,14 +33,19 @@ if (( $+commands[starship] )); then
     export STARSHIP_CONFIG="$HOME/dotfiles/zsh/starship.toml"
     export STARSHIP_LOG=error
     # Kali 2026-12: zsh/mathfunc no carga (zsh pide glibc 2.44 y hay 2.43).
-    # Starship solo usa rint(), así que se define aquí si falta el módulo.
+    # Starship usa rint() e int(), así que se definen aquí si falta el módulo.
     if zmodload zsh/mathfunc 2>/dev/null; then
         eval "$(starship init zsh)"
     else
         _rint() { local -i n=$(( $1 + 0.5 )); (( n )); true }
         functions -M rint 1 1 _rint
+        _int() { local -i n=$(( $1 )); (( n )); true }
+        functions -M int 1 1 _int
         eval "${$(starship init zsh --print-full-init)//zmodload zsh\/mathfunc/true}"
     fi
     # Kali usa Ctrl+P para cambiar su prompt; con Starship lo rompería
     bindkey '^P' up-line-or-history
 fi
+
+# Ir a la carpeta de la máquina actual del laboratorio (ver bin/lab)
+cdlab() { local d; d="$(lab ruta)" && cd "$d" }

@@ -1,0 +1,59 @@
+#!/bin/bash
+# Prepara el trabajo con una máquina de Hack The Box o TryHackMe.
+#   lab nueva htb NOMBRE IP   carpeta en ~/Labs y nombre.htb en /etc/hosts
+#                             (repetir con otra IP si la máquina se reinicia)
+#   lab puerto 4444           deja entrar a la máquina actual por ese puerto (reverse shell)
+#   lab cerrar                cierra todos los puertos abiertos
+#   lab                       ver la máquina actual
+#   lab ruta                  carpeta de la máquina actual (la usa "cdlab")
+set -euo pipefail
+HOSTS="${LAB_HOSTS:-/etc/hosts}"
+ESTADO="${XDG_STATE_HOME:-$HOME/.local/state}/lab"
+mkdir -p "$ESTADO"
+uso() { sed -n '2,8p' "$0" | cut -c3-; exit 1; }
+actual() { [ -s "$ESTADO/actual" ] || { echo "No hay máquina actual. Usa: lab nueva htb NOMBRE IP" >&2; exit 1; }; read -r plataforma nombre ip < "$ESTADO/actual"; }
+
+cerrar() {
+    [ -s "$ESTADO/puertos" ] || return 0
+    while read -r origen puerto <&3; do
+        sudo ufw delete allow in on tun0 from "$origen" to any port "$puerto" proto tcp
+    done 3< "$ESTADO/puertos"
+    rm -f "$ESTADO/puertos"
+}
+
+case "${1:-}" in
+"")
+    actual
+    echo "$nombre.$plataforma ($ip) en ~/Labs/${plataforma^^}/$nombre"
+    if [ -s "$ESTADO/puertos" ]; then awk '{print "Puerto abierto: " $2 " para " $1}' "$ESTADO/puertos"; fi ;;
+ruta) actual; echo "$HOME/Labs/${plataforma^^}/$nombre" ;;
+nueva)
+    [ $# -eq 4 ] || uso
+    plataforma="${2,,}" nombre="${3,,}" ip="$4"
+    [[ "$plataforma" =~ ^(htb|thm)$ && "$nombre" =~ ^[a-z0-9][a-z0-9-]*$ ]] || uso
+    # Los laboratorios usan direcciones 10.x.x.x: evita apuntar a otro sitio por error
+    [[ "$ip" =~ ^10(\.(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])){3}$ ]] || { echo "La IP debe ser 10.x.x.x"; exit 1; }
+    cerrar
+    carpeta="$HOME/Labs/${plataforma^^}/$nombre"
+    mkdir -p "$carpeta"/{nmap,exploits,archivos}
+    if [ ! -e "$carpeta/notas.md" ]; then
+        printf '# %s (%s)\n\n- Fecha: %s\n\n## Reconocimiento\n\n## Vulnerabilidad\n\n## Acceso inicial\n\n## Escalada de privilegios\n\n## Cómo se arreglaría\n\n## Qué he aprendido\n' \
+            "$nombre" "${plataforma^^}" "$(date +%F)" > "$carpeta/notas.md"
+    fi
+    # Solo se toca la línea marcada con "# lab"
+    t=$(mktemp)
+    grep -v '# lab$' "$HOSTS" > "$t"
+    echo "$ip $nombre.$plataforma # lab" >> "$t"
+    sudo tee "$HOSTS" < "$t" >/dev/null
+    rm -f "$t"
+    echo "$plataforma $nombre $ip" > "$ESTADO/actual"
+    echo "Lista: $nombre.$plataforma ($ip). Carpeta: $carpeta (cdlab)" ;;
+puerto)
+    [[ $# -eq 2 && "$2" =~ ^[0-9]{1,5}$ ]] && [ "$2" -ge 1 ] && [ "$2" -le 65535 ] || uso
+    actual
+    sudo ufw allow in on tun0 from "$ip" to any port "$2" proto tcp
+    grep -qxF "$ip $2" "$ESTADO/puertos" 2>/dev/null || echo "$ip $2" >> "$ESTADO/puertos"
+    echo "Abierto el $2 solo para $ip. Al terminar: lab cerrar" ;;
+cerrar) cerrar; echo "Puertos del laboratorio cerrados" ;;
+*) uso ;;
+esac

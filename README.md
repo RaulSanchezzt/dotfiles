@@ -19,7 +19,8 @@ Configuración completa de mi portátil con Kali Linux para practicar hacking é
 11. [Acceso remoto: SSH por Tailscale](#acceso-remoto-ssh-por-tailscale)
 12. [Escritorio remoto: RustDesk](#escritorio-remoto-rustdesk)
 13. [Pantalla de inicio: LightDM](#pantalla-de-inicio-lightdm)
-14. [Pendiente](#pendiente)
+14. [Laboratorios: VPN y máquinas](#laboratorios-vpn-y-máquinas)
+15. [Pendiente](#pendiente)
 
 ## La máquina
 
@@ -107,7 +108,13 @@ Configuración completa de mi portátil con Kali Linux para practicar hacking é
     sudo ~/.local/bin/pantalla-inicio.sh
     ```
 
-17. 👤 Reiniciar estando delante, con `sudo reboot`, y comprobar:
+17. 👤 Poner los archivos de las VPN. Son privados y no están en el repositorio: hay que descargarlos con la cuenta de cada web, como explica [Laboratorios](#configurar-los-archivos-ovpn). Deben quedar así:
+
+    ```bash
+    stat -c '%a %n' ~/VPN ~/VPN/*.ovpn    # 700 la carpeta; 600 htb.ovpn y thm.ovpn
+    ```
+
+18. 👤 Reiniciar estando delante, con `sudo reboot`, y comprobar:
 
     ```bash
     ~/dotfiles/link.sh                      # todo "ok"
@@ -135,7 +142,7 @@ Configuración completa de mi portátil con Kali Linux para practicar hacking é
 | `alacritty/`, `tmux/` | Terminal alternativa | `~/.config/` |
 | `bin/` | Scripts propios | `~/.local/bin/` |
 | `autostart/`, `applications/` | Inicio automático y menú | `~/.config/autostart/`, `~/.local/share/applications/` |
-| `xfce/` | Estilo y panel | Se aplica a mano |
+| `xfce/` | Estilo, panel y sus accesos | Se aplica a mano |
 | `wallpapers/` | 19 fondos de pantalla | `/usr/share/backgrounds/kali-16x9/` |
 | `claude/` | Instrucciones y agentes de Claude | `~/.claude/` |
 | `hooks/pre-commit` | Frena commits con posibles datos privados | Lo activa `link.sh` |
@@ -155,6 +162,9 @@ Como son enlaces, editar `~/.config/kitty/kitty.conf` es editar el repositorio.
 | fzf | Búsqueda en historial y archivos | apt |
 | ufw | Firewall. Activo; lo configura `bin/acceso-remoto.sh` | apt |
 | openssh-server | Servidor SSH. Activo; lo configura `bin/acceso-remoto.sh` | Viene con Kali |
+| openvpn | Conecta las VPN de los laboratorios; lo usa `bin/vpn` | Viene con Kali |
+| xclip | Copia la IP al pulsar el indicador del panel | Viene con Kali |
+| xfce4-genmon-plugin | Muestra en el panel la salida de `bin/panel-vpn.sh` | Viene con el escritorio Xfce de Kali |
 | seclists, wordlists | Listas de palabras; `rockyou.txt` descomprimido | apt |
 | Starship | Prompt | Versión oficial en `~/.local/bin` |
 | Tailscale | Red privada para el acceso remoto; instalado y conectado | Script oficial |
@@ -219,10 +229,13 @@ Se conserva el `~/.zshrc` de Kali; `link.sh` solo le añade la línea que carga 
 | `icat` | `kitten icat`: muestra imágenes en kitty |
 | `gs` / `ga` / `gc` | `git status` / `add` / `commit` |
 | `gp` / `gl` / `gd` | `git push` / `pull` / `diff` |
+| `cdlab` | Función: entra en la carpeta de la máquina actual (`lab ruta`) |
+
+`vpn` y `lab` no son alias, sino scripts de `bin/`. Ver [Laboratorios](#laboratorios-vpn-y-máquinas).
 
 Para usar el programa original una vez, poner `\` delante: `\cat archivo`.
 
-**Problema conocido (2026-12-29):** en Kali, `zsh/mathfunc` no carga porque el paquete de zsh pide glibc 2.44 y la disponible es 2.43. Starship lo usa y daba error al abrir la terminal; `zsh/kali.zsh` lo evita. Cuando `zmodload zsh/mathfunc` funcione, ese bloque ya no hace falta.
+**Problema conocido (2026-12-29):** en Kali, `zsh/mathfunc` no carga porque el paquete de zsh pide glibc 2.44 y la disponible es 2.43. Starship usa dos funciones de ese módulo, `rint()` e `int()`, y sin ellas la terminal da errores como `__starship_get_time: unknown function: int`. `zsh/kali.zsh` define las dos cuando falta el módulo. Hacen falta ambas: con solo `rint()`, el error seguía. Para comprobarlo, `echo $((int(3.7)))` en una terminal nueva debe dar `3`. Cuando `zmodload zsh/mathfunc` funcione, ese bloque ya no hace falta.
 
 ## Atajos de teclado
 
@@ -240,6 +253,8 @@ Para usar el programa original una vez, poner `\` delante: `\cat archivo`.
 | Atajo | Acción |
 | --- | --- |
 | Ctrl+C | Copia si hay texto seleccionado; si no, interrumpe |
+| Seleccionar con el ratón | Copia al portapapeles |
+| Shift + seleccionar | Lo mismo en programas que controlan el ratón, como Claude Code |
 | Ctrl+V | Pegar |
 | Ctrl+Shift+T | Pestaña nueva en la misma carpeta |
 | Ctrl+Shift+R / D | Dividir a la derecha / abajo |
@@ -250,7 +265,7 @@ Para usar el programa original una vez, poner `\` delante: `\cat archivo`.
 | Alt+1 … 9 | Ir a esa pestaña |
 | Alt+flechas | Moverse entre divisiones |
 
-Seleccionar texto ya lo copia. Al abrirse, `kitty/inicio.session` crea 4 pestañas: Claude y tres terminales.
+Que seleccionar copie se debe a `copy_on_select clipboard`, en `kitty/kitty.conf`. Al abrirse, `kitty/inicio.session` crea 4 pestañas: Claude y tres terminales.
 
 Alacritty usa los mismos atajos para pestañas y divisiones, a través de tmux.
 
@@ -273,7 +288,7 @@ Son los de Kali, sin cambios. Los más útiles:
 
 `xfce/aplicar.sh` pone el tema Kali-Green-Dark, los iconos Flat-Remix-Green-Dark, la letra Hack y quita la suspensión por inactividad. El acento es `#00ff66` sobre `#0d0f12`.
 
-El panel sale en la pantalla principal y tiene accesos a Notion y kitty. Se restaura así:
+El panel sale en la pantalla principal y tiene accesos a Firefox, RustDesk, Notion y kitty, además del [indicador de la VPN](#indicador-del-panel). Se restaura así:
 
 ```bash
 cp -r ~/.config/xfce4 ~/.config/xfce4.bak
@@ -284,6 +299,17 @@ xfce4-panel &
 ```
 
 El panel no se enlaza porque Xfce reescribe esos archivos. Esta restauración aún no se ha probado en una máquina nueva.
+
+**Al volver a copiar el panel al repositorio**, revisa el resultado: Xfce guarda en `known-legacy-items` el nombre de la WiFi, que es privado. La primera orden copia el archivo, la segunda borra esa línea y la tercera no debe mostrar nada:
+
+```bash
+cp ~/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml ~/dotfiles/xfce/
+sed -i '/value="wi-fi network connection /d' ~/dotfiles/xfce/xfce4-panel.xml
+grep -i 'wi-fi' ~/dotfiles/xfce/xfce4-panel.xml
+git -C ~/dotfiles diff xfce/
+```
+
+Si hay accesos nuevos, copia también su carpeta `launcher-N` de `~/.config/xfce4/panel/` a `xfce/panel/`.
 
 ### Fondos de pantalla
 
@@ -537,10 +563,120 @@ sudo reboot
 
 Vuelve a GDM y borra la configuración y la copia. Solo sirve si GDM está instalado, como aquí (también están los paquetes de GNOME). Si no aparece ninguna pantalla de inicio, entra por SSH o con Ctrl+Alt+F3 para arreglarlo.
 
+## Laboratorios: VPN y máquinas
+
+Hack The Box (HTB) y TryHackMe (THM) tienen máquinas vulnerables para practicar. Están en redes privadas y se llega a ellas con una VPN. Aquí se usan dos scripts, que sustituyen a `vpn.sh` y `new.sh` de la rama `bspwm`: el primero mataba procesos con `kill -9` y el segundo borraba las reglas del firewall.
+
+> Estado (2026-12-29):
+>
+> - `vpn htb`: conecta y la red del laboratorio responde.
+> - `vpn thm`: solo se ha comprobado que el servidor acepta las credenciales.
+> - `lab` y `cdlab`: probados en un entorno simulado, todavía no con una máquina real.
+> - Indicador del panel: comprobado.
+
+### Configurar: los archivos .ovpn
+
+Cada archivo `.ovpn` contiene claves personales: quien lo tenga puede conectarse con tu cuenta. **No los subas nunca a este repositorio.**
+
+1. Crea la carpeta, a la que solo entra tu usuario:
+
+   ```bash
+   mkdir -p ~/VPN && chmod 700 ~/VPN
+   ```
+
+2. Inicia sesión en cada web y descarga su archivo de OpenVPN. En Hack The Box, elige **UDP 1337**.
+3. Guárdalos con estos nombres exactos y quita el permiso de lectura a los demás. Cambia `__DESCARGA_HTB__` y `__DESCARGA_THM__` por los nombres descargados:
+
+   ```bash
+   mv ~/Downloads/__DESCARGA_HTB__ ~/VPN/htb.ovpn
+   mv ~/Downloads/__DESCARGA_THM__ ~/VPN/thm.ovpn
+   chmod 600 ~/VPN/htb.ovpn ~/VPN/thm.ovpn
+   ```
+
+Los scripts los enlaza `link.sh`, y openvpn ya viene con Kali.
+
+### Conectar: `vpn`
+
+| Orden | Qué hace |
+| --- | --- |
+| `vpn htb` | Conecta con Hack The Box |
+| `vpn thm` | Conecta con TryHackMe |
+| `vpn` o `vpn estado` | Dice si está conectada y con qué IP |
+| `vpn off` | Cierra los puertos abiertos con `lab puerto` y desconecta |
+
+Pide la contraseña de sudo. Cómo funciona:
+
+- Lanza OpenVPN como un servicio temporal de systemd llamado `vpn-lab`: sigue conectado al cerrar la terminal, pero no arranca solo al encender el equipo.
+- Usa siempre la interfaz `tun0` y una sola VPN a la vez. Para cambiar, primero `vpn off`.
+- Ignora la opción `redirect-gateway`, con la que el servidor podría desviar todo el tráfico de internet por el laboratorio.
+
+Para comprobarlo:
+
+```bash
+vpn                        # Conectada: htb, IP ...
+ip -4 addr show tun0       # la misma IP
+```
+
+Si no conecta, el script enseña los últimos mensajes. Para ver más: `journalctl -u vpn-lab -n 50`.
+
+### Preparar una máquina: `lab`
+
+| Orden | Qué hace |
+| --- | --- |
+| `lab nueva htb NOMBRE IP` | Prepara la máquina y la marca como actual. Con THM, `thm` en lugar de `htb` |
+| `lab` | Muestra la máquina actual y los puertos abiertos |
+| `lab ruta` | Escribe la ruta de su carpeta |
+| `cdlab` | Entra en esa carpeta |
+| `lab puerto 4444` | Deja que la máquina actual entre por el puerto TCP 4444 |
+| `lab cerrar` | Cierra todos los puertos abiertos con `lab puerto` |
+
+`lab nueva` hace esto:
+
+- Crea `~/Labs/HTB/NOMBRE` (o `THM`) con las carpetas `nmap`, `exploits` y `archivos`, y una plantilla `notas.md`. Si las notas ya existen, no las toca.
+- Añade `NOMBRE.htb` (o `NOMBRE.thm`) a `/etc/hosts`, para usar el nombre en lugar de la IP. Solo cambia la línea que termina en `# lab`, así que hay una máquina a la vez.
+- Cierra los puertos que estuvieran abiertos para la máquina anterior.
+
+Solo acepta IP `10.x.x.x`, para no apuntar a otro sitio por error. Si la máquina se reinicia y cambia de IP, repite la orden con la nueva.
+
+**Por qué hace falta `lab puerto`.** En una *reverse shell*, la máquina atacada se conecta a tu equipo, y el firewall bloquea lo que entra. `lab puerto` añade una regla de ufw solo para ese puerto, esa IP y `tun0`. Ejemplo completo:
+
+```bash
+vpn htb
+lab nueva htb ejemplo 10.0.0.1    # nombre e IP que muestra la web
+cdlab
+lab puerto 4444
+nc -lvnp 4444                     # espera la conexión
+vpn off                           # al terminar; también cierra el puerto
+```
+
+Para comprobarlo: `lab`, `grep '# lab$' /etc/hosts` y `sudo ufw status`.
+
+### Indicador del panel
+
+`bin/panel-vpn.sh` muestra en el panel de Xfce la plataforma y tu IP en el laboratorio, por ejemplo `HTB 10.x.x.x`. Al hacer clic, copia la IP. Sin VPN no muestra nada. Sustituye al indicador de Kali, que aquí enseñaba la IP de Tailscale.
+
+Lo ejecuta el complemento genmon (`plugin-15` en `xfce/xfce4-panel.xml`), y se instala al [restaurar el panel](#escritorio-xfce). Para cambiar solo el indicador hay que **parar antes el panel**, porque al cerrarse vuelve a escribir el valor antiguo:
+
+```bash
+xfce4-panel --quit
+xfconf-query -c xfce4-panel -p /plugins/plugin-15/command -s "$HOME/.local/bin/panel-vpn.sh"
+xfce4-panel &
+```
+
+Para comprobarlo, ejecuta `~/.local/bin/panel-vpn.sh` con la VPN conectada: debe escribir un texto con tu IP.
+
+### Deshacer
+
+- VPN: `vpn off`. Para quitarla del todo, borra además los archivos de `~/VPN`.
+- Puertos: `lab cerrar`.
+- Nombre de la máquina: `sudo sed -i '/# lab$/d' /etc/hosts`. Las carpetas de `~/Labs` se borran a mano, si ya no quieres las notas.
+- Indicador: repite las órdenes del apartado anterior con `/usr/share/kali-themes/xfce4-panel-genmon-vpnip.sh`, el script original de Kali.
+
+Los dos últimos puntos no se han probado.
+
 ## Pendiente
 
 - [ ] Probar `install.sh` completo: nunca se ha ejecutado entero en esta máquina. ufw, seclists, bat, eza y fzf ya están instalados con apt. El bloque de RustDesk solo se ha validado con `bash -n`.
 - [ ] Antes del **2027-06-27**: desactivar la caducidad de la clave de Tailscale de Kali. En el [panel de Tailscale](https://login.tailscale.com/admin/machines), menú de este equipo → Disable key expiry. Si caduca, Kali se desconecta de Tailscale y se pierde el acceso remoto hasta volver a iniciar sesión delante del equipo.
-- [ ] VPN de TryHackMe y Hack The Box, y reescribir `vpn.sh` y `new.sh` de la rama `bspwm`. Los antiguos no valen: uno mata procesos con `kill -9` y el otro borra las reglas de ufw. Como ufw está activado, las conexiones que entren por la VPN (por ejemplo, una reverse shell) quedan bloqueadas hasta añadir una regla para ellas.
 - [ ] Máquinas virtuales Windows con KVM y virt-manager.
 - [ ] BIOS: ver si existe "Restore on AC Power Loss".
