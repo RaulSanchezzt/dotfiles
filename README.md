@@ -315,7 +315,7 @@ sudo ~/.local/bin/disco-tpm.sh --deshacer
 sudo ~/.local/bin/disco-tpm.sh --estado   # "Sin configurar"
 ```
 
-Hay que responder `y` cuando pida confirmación y, si la pide, escribir la contraseña del disco. Si se responde otra cosa no se borra nada, aunque el script diga "Hecho"; por eso conviene mirar `--estado`. Los paquetes de clevis y la copia de la cabecera se quedan.
+Hay que responder `y` cuando pida confirmación y, si la pide, escribir la contraseña del disco. Si se responde otra cosa, no se borra nada y el script avisa con "Cancelado". Los paquetes de clevis y la copia de la cabecera se quedan.
 
 Si vuelve a pedir la contraseña tras cambiar la BIOS o Secure Boot, usa `--deshacer` y ejecuta el script otra vez sin opciones.
 
