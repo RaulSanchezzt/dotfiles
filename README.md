@@ -17,14 +17,17 @@ Configuración completa de mi portátil con Kali Linux para practicar hacking é
 9. [Pantalla y suspensión](#pantalla-y-suspensión)
 10. [Desbloqueo del disco con el TPM](#desbloqueo-del-disco-con-el-tpm)
 11. [Acceso remoto: SSH por Tailscale](#acceso-remoto-ssh-por-tailscale)
-12. [Pendiente](#pendiente)
+12. [Escritorio remoto: RustDesk](#escritorio-remoto-rustdesk)
+13. [Pantalla de inicio: LightDM](#pantalla-de-inicio-lightdm)
+14. [Pendiente](#pendiente)
 
 ## La máquina
 
 - MSI Modern 15 B12M, 16 GB de RAM, SSD de 512 GB, CPU Intel con VT-x.
-- Kali rolling con Xfce sobre X11. Usuario `raul`, shell zsh.
+- Kali rolling con Xfce sobre X11 y [LightDM](#pantalla-de-inicio-lightdm) como pantalla de inicio de sesión. Usuario `raul`, shell zsh.
 - Disco cifrado con LUKS y LVM: al arrancar se abre solo con el [chip TPM](#desbloqueo-del-disco-con-el-tpm), sin escribir la clave. La contraseña del disco sigue valiendo como respaldo.
-- La WiFi y Tailscale se conectan solas al arrancar, antes de iniciar sesión. SSH todavía no está activado: ver [Acceso remoto](#acceso-remoto-ssh-por-tailscale).
+- La WiFi y Tailscale se conectan solas al arrancar, antes de iniciar sesión.
+- Se maneja a distancia por Tailscale: terminal con [SSH](#acceso-remoto-ssh-por-tailscale) y escritorio con [RustDesk](#escritorio-remoto-rustdesk). El firewall solo deja entrar por Tailscale.
 - La pantalla está rota: se usa siempre con la tapa cerrada, monitor en `HDMI-1`, teclado y ratón externos. No debe suspenderse nunca.
 
 ## Reconstruir desde cero
@@ -88,21 +91,36 @@ Configuración completa de mi portátil con Kali Linux para practicar hacking é
     sudo ~/.local/bin/disco-tpm.sh
     ```
 
-13. 👤 Activar SSH y el firewall. Antes hay que guardar la clave pública del Mac en `~/.ssh/authorized_keys`; los pasos completos están en [Acceso remoto](#acceso-remoto-ssh-por-tailscale). Hacerlo estando delante del equipo:
+13. 👤 Autorizar la clave pública del Mac: guardarla en `~/.ssh/authorized_keys`, como explican los pasos 1 y 2 de [Acceso remoto](#configurar-1). Va antes que el paso siguiente, porque SSH rechaza las contraseñas.
+
+14. 👤 Activar SSH y el firewall, con Tailscale conectado y estando delante del equipo:
 
     ```bash
     sudo ~/.local/bin/acceso-remoto.sh
     ```
 
-14. Cerrar sesión, volver a entrar y comprobar:
+15. 👤 Configurar RustDesk, que ya instaló el paso 4. Los ajustes se ponen a mano: contraseña permanente, acceso directo por IP y lista blanca. Ver [Escritorio remoto](#escritorio-remoto-rustdesk). Va después del firewall, para no abrir el acceso directo a la red local.
+
+16. 👤 Cambiar la pantalla de inicio a LightDM. Ver [Pantalla de inicio](#pantalla-de-inicio-lightdm):
+
+    ```bash
+    sudo ~/.local/bin/pantalla-inicio.sh
+    ```
+
+17. 👤 Reiniciar estando delante, con `sudo reboot`, y comprobar:
 
     ```bash
     ~/dotfiles/link.sh                      # todo "ok"
+    cat /etc/X11/default-display-manager    # /usr/sbin/lightdm
+    systemctl is-active ssh rustdesk lightdm   # active, tres veces
+    sudo ufw status                         # active, solo tailscale0
     systemctl is-enabled suspend.target     # masked
     readlink /etc/alternatives/x-terminal-emulator   # /usr/bin/kitty
     tailscale status
     claude mcp list
     ```
+
+    Por último, desde el Mac, entrar por SSH y por RustDesk.
 
 ## Estructura
 
@@ -135,15 +153,17 @@ Como son enlaces, editar `~/.config/kitty/kitty.conf` es editar el repositorio.
 | flatpak | Aplicaciones Flatpak (ninguna por ahora) | apt |
 | bat, eza | `cat` y `ls` con colores | apt |
 | fzf | Búsqueda en historial y archivos | apt |
-| ufw | Firewall. Sin activar; lo activa `bin/acceso-remoto.sh` | apt |
-| openssh-server | Servidor SSH. Sin activar; lo activa `bin/acceso-remoto.sh` | Viene con Kali |
+| ufw | Firewall. Activo; lo configura `bin/acceso-remoto.sh` | apt |
+| openssh-server | Servidor SSH. Activo; lo configura `bin/acceso-remoto.sh` | Viene con Kali |
 | seclists, wordlists | Listas de palabras; `rockyou.txt` descomprimido | apt |
 | Starship | Prompt | Versión oficial en `~/.local/bin` |
 | Tailscale | Red privada para el acceso remoto; instalado y conectado | Script oficial |
+| RustDesk | Escritorio remoto. Versión 1.5.5 | `.deb` oficial de GitHub, con `install.sh` |
+| lightdm | Pantalla de inicio de sesión. La activa `bin/pantalla-inicio.sh` | Viene con el escritorio Xfce de Kali (`kali-desktop-xfce`) |
 | clevis | Abre el disco con el TPM. Instalado (25-1) y en uso | Lo instala `bin/disco-tpm.sh` |
 | Claude Code | Asistente | Script oficial |
 
-**Starship no está en los repositorios de Kali.** Si se pide a apt junto a otros paquetes, apt cancela la orden entera y no instala ninguno. Por eso `install.sh` va uno a uno y descarga Starship de GitHub comprobando su SHA-256.
+**Starship no está en los repositorios de Kali.** Si se pide a apt junto a otros paquetes, apt cancela la orden entera y no instala ninguno. Por eso `install.sh` va uno a uno y descarga Starship de GitHub comprobando su SHA-256. RustDesk tampoco está: ver [Escritorio remoto](#instalar-y-actualizar).
 
 ## Claude Code
 
@@ -277,14 +297,14 @@ Se cambian con clic derecho en el escritorio → Ajustes del escritorio, carpeta
 
 ## Pantalla y suspensión
 
-- **`bin/monitor-principal.sh`**: con la tapa cerrada usa solo `HDMI-1`; abierta, añade la del portátil a la derecha; sin monitor, enciende la del portátil. Se lanza al iniciar sesión.
+- **`bin/monitor-principal.sh`**: con la tapa cerrada usa solo `HDMI-1`; abierta, añade la del portátil a la derecha; sin monitor, enciende la del portátil. Se lanza al iniciar sesión. LightDM usa una copia en `/usr/local/bin`: si cambias este archivo, [actualiza la copia](#pantalla-de-inicio-lightdm).
 - **`bin/no-suspender.sh`** (con sudo): ignora la tapa en `/etc/systemd/logind.conf.d/50-tapa-cerrada.conf`, bloquea la suspensión y la hibernación, y apaga el equipo con batería crítica. Se deshace con `sudo no-suspender.sh --deshacer`.
 
 ## Desbloqueo del disco con el TPM
 
 > Estado: **hecho el 2026-12-29**. Tras reiniciar, el disco se abrió solo.
 
-**Para qué sirve.** El disco está cifrado y, sin esto, el arranque se detiene a pedir la clave. Si el portátil se reiniciara estando lejos, no arrancaría nada más, tampoco Tailscale ni SSH. Con `bin/disco-tpm.sh`, el disco se abre solo y esos servicios pueden arrancar sin nadie delante (SSH está todavía sin activar).
+**Para qué sirve.** El disco está cifrado y, sin esto, el arranque se detiene a pedir la clave. Si el portátil se reiniciara estando lejos, no arrancaría nada más, tampoco Tailscale ni SSH. Con `bin/disco-tpm.sh`, el disco se abre solo y esos servicios pueden arrancar sin nadie delante.
 
 Wake-on-LAN no lo resuelve: el equipo solo usa WiFi, esa WiFi solo lo despertaría de la suspensión, y la suspensión está bloqueada.
 
@@ -330,7 +350,7 @@ Si vuelve a pedir la contraseña tras cambiar la BIOS o Secure Boot, usa `--desh
 
 ## Acceso remoto: SSH por Tailscale
 
-> Estado: script preparado, **aún no ejecutado ni probado desde el Mac**. Ver [Pendiente](#pendiente).
+> Estado: **hecho el 2026-12-29**. Se entra desde el Mac con la clave, la contraseña se rechaza y SSH sigue activo tras reiniciar. `--deshacer` no se ha probado.
 
 **Para qué sirve.** Permite abrir una terminal de este equipo desde el Mac, también fuera de casa. Tailscale crea una red privada entre los dos equipos y SSH da la terminal.
 
@@ -394,9 +414,11 @@ tailscale ip -4                                       # dirección de Kali en Ta
 Desde el Mac, con Tailscale conectado:
 
 ```bash
-ssh raul@__IP_TAILSCALE_DE_KALI__
-ssh -o PubkeyAuthentication=no raul@__IP_TAILSCALE_DE_KALI__     # debe dar "Permission denied"
+ssh raul@kali
+ssh -o PubkeyAuthentication=no raul@kali     # debe dar "Permission denied"
 ```
+
+`kali` es el nombre de este equipo en Tailscale. Si no lo encuentra, usa la dirección que da `tailscale ip -4` en Kali.
 
 La primera vez, SSH enseña la huella del equipo. Antes de aceptarla, compárala con la que muestra esta orden en Kali para el mismo tipo de clave:
 
@@ -414,12 +436,111 @@ sudo ~/.local/bin/acceso-remoto.sh --deshacer
 
 Apaga SSH, borra su archivo de configuración y desactiva el firewall. Si se ejecuta por SSH, se pierde el acceso remoto. La regla de `tailscale0` queda guardada en ufw, sin efecto mientras esté desactivado, y `~/.ssh/authorized_keys` no se toca.
 
+## Escritorio remoto: RustDesk
+
+> Estado: **hecho el 2026-12-29**, con la versión 1.5.5. Conexión directa desde el Mac probada.
+
+**Para qué sirve.** SSH da una terminal; RustDesk enseña el escritorio de Kali en el Mac y permite usarlo con su teclado y su ratón. Aquí se conecta directamente por Tailscale, al puerto 21118.
+
+### Instalar y actualizar
+
+RustDesk no está en los repositorios de Kali. `install.sh` descarga el `.deb` oficial de [GitHub](https://github.com/rustdesk/rustdesk/releases), comprueba su SHA-256 y lo instala con apt. Si RustDesk ya está instalado, no hace nada. Ese bloque se ha escrito después de instalarlo a mano y **aún no se ha ejecutado**.
+
+La versión (`v`) y el hash (`h`) están fijos en `install.sh`: si el archivo descargado no es exactamente ese, no se instala. Para cambiar de versión:
+
+1. Mira el número de la versión nueva en la página de GitHub y pide su hash (cambia `X.Y.Z`):
+
+   ```bash
+   v=X.Y.Z
+   curl -fsSL "https://api.github.com/repos/rustdesk/rustdesk/releases/tags/$v" |
+       jq -r --arg f "rustdesk-$v-x86_64.deb" '.assets[] | select(.name==$f) | .digest'
+   ```
+
+2. Pon en `install.sh` el número en `v=` y el hash en `h=`, sin el `sha256:` del principio. Cambia siempre los dos a la vez.
+3. En un equipo que ya tenga RustDesk, `install.sh` no lo actualiza. Hazlo a mano, en la misma terminal del paso 1:
+
+   ```bash
+   d=$(mktemp -d) && chmod 755 "$d"
+   curl -fL "https://github.com/rustdesk/rustdesk/releases/download/$v/rustdesk-$v-x86_64.deb" -o "$d/rustdesk.deb"
+   sha256sum "$d/rustdesk.deb"          # debe coincidir con el hash del paso 1
+   sudo apt install "$d/rustdesk.deb"   # solo si coincide
+   ```
+
+### Configurar
+
+En Kali, abre RustDesk → Ajustes → Seguridad y desbloquea los ajustes si lo pide:
+
+1. **Contraseña permanente:** pon una larga y que no uses en otro sitio. Guárdala en un gestor de contraseñas, nunca en este repositorio.
+2. **Acceso directo por IP:** actívalo. Usa el puerto 21118.
+3. **Lista blanca de IP:** escribe `100.64.0.0/10`, el rango de direcciones que usa Tailscale.
+
+La lista blanca hace falta aunque el firewall esté activo: RustDesk también acepta conexiones a través de sus servidores públicos, y esas no necesitan que el firewall abra ninguna entrada. Con la lista, solo se admiten direcciones de Tailscale.
+
+Estos ajustes se guardan en `RustDesk.toml` y `RustDesk2.toml`. **No los subas nunca**: contienen datos privados, como la contraseña y la identidad del equipo. Por eso se configura a mano.
+
+### Comprobar
+
+En Kali:
+
+```bash
+dpkg -s rustdesk | grep -E '^(Status|Version)'
+systemctl is-enabled rustdesk; systemctl is-active rustdesk   # enabled, active
+ss -ltn | grep 21118                                          # acceso directo escuchando
+```
+
+En el Mac, con Tailscale conectado, escribe en RustDesk la dirección que da `tailscale ip -4` en Kali y entra con la contraseña permanente.
+
+La imagen se ve algo peor que en el monitor de Kali. Se ha dejado así; no se ha buscado la causa.
+
+### Deshacer
+
+Para cerrar el acceso sin desinstalar, desactiva el acceso directo y para el servicio con `sudo systemctl disable --now rustdesk`. Para quitar el programa: `sudo apt remove rustdesk`. Ninguna de las dos órdenes se ha probado aquí.
+
+## Pantalla de inicio: LightDM
+
+> Estado: **hecho el 2026-12-29** y probado con un reinicio. `--deshacer` no se ha probado.
+
+**Para qué sirve.** La pantalla de inicio es la que pide usuario y contraseña. Esta máquina usaba GDM, que funciona sobre Wayland; `bin/pantalla-inicio.sh` pone LightDM, que funciona sobre X11, para poder iniciar sesión con RustDesk tras un reinicio.
+
+El script hace tres cosas:
+
+- Elige LightDM como pantalla de inicio, en `/etc/X11/default-display-manager` y en el servicio `display-manager`. GDM sigue instalado.
+- Pone Xfce como sesión por defecto, en `/etc/lightdm/lightdm.conf.d/50-kali.conf`.
+- Copia `monitor-principal.sh` en `/usr/local/bin` y hace que LightDM lo ejecute, para que la pantalla de inicio salga por HDMI.
+
+Es una copia que pertenece a root, y no un enlace, porque LightDM la ejecuta como root: así un programa del usuario no puede modificarla. **Si cambias `bin/monitor-principal.sh`, vuelve a ejecutar `pantalla-inicio.sh`** para actualizarla.
+
+### Configurar
+
+Necesita LightDM, que viene con el escritorio Xfce de Kali (`kali-desktop-xfce`); si falta, el script avisa y no cambia de pantalla de inicio. El cambio se aplica al reiniciar, y conviene hacerlo delante del equipo:
+
+```bash
+sudo ~/.local/bin/pantalla-inicio.sh
+sudo reboot
+```
+
+### Comprobar
+
+```bash
+cat /etc/X11/default-display-manager      # /usr/sbin/lightdm
+systemctl is-active lightdm               # active
+echo "$XDG_SESSION_TYPE"                  # x11, en una terminal del escritorio
+cmp ~/dotfiles/bin/monitor-principal.sh /usr/local/bin/monitor-principal.sh   # sin salida: copia al día
+```
+
+### Deshacer
+
+```bash
+sudo ~/.local/bin/pantalla-inicio.sh --deshacer
+sudo reboot
+```
+
+Vuelve a GDM y borra la configuración y la copia. Solo sirve si GDM está instalado, como aquí (también están los paquetes de GNOME). Si no aparece ninguna pantalla de inicio, entra por SSH o con Ctrl+Alt+F3 para arreglarlo.
+
 ## Pendiente
 
-- [ ] Copiar los 19 fondos a `/usr/share/backgrounds/kali-16x9` con la orden de [Fondos de pantalla](#fondos-de-pantalla).
-- [ ] Probar `install.sh` completo: nunca se ha ejecutado entero en esta máquina. ufw, seclists, bat, eza y fzf ya están instalados con apt.
-- [ ] Guardar la clave pública del Mac y ejecutar `acceso-remoto.sh`, que activa SSH y ufw. Después, probar la conexión desde el Mac, también tras un reinicio. Pasos en [Acceso remoto](#acceso-remoto-ssh-por-tailscale).
-- [ ] RustDesk por Tailscale.
-- [ ] VPN de TryHackMe y Hack The Box, y reescribir `vpn.sh` y `new.sh` de la rama `bspwm`. Los antiguos no valen: uno mata procesos con `kill -9` y el otro borra las reglas de ufw. Con ufw activado, las conexiones que entren por la VPN (por ejemplo, una reverse shell) quedarán bloqueadas hasta añadir una regla para ellas.
+- [ ] Probar `install.sh` completo: nunca se ha ejecutado entero en esta máquina. ufw, seclists, bat, eza y fzf ya están instalados con apt. El bloque de RustDesk solo se ha validado con `bash -n`.
+- [ ] Antes del **2027-06-27**: desactivar la caducidad de la clave de Tailscale de Kali. En el [panel de Tailscale](https://login.tailscale.com/admin/machines), menú de este equipo → Disable key expiry. Si caduca, Kali se desconecta de Tailscale y se pierde el acceso remoto hasta volver a iniciar sesión delante del equipo.
+- [ ] VPN de TryHackMe y Hack The Box, y reescribir `vpn.sh` y `new.sh` de la rama `bspwm`. Los antiguos no valen: uno mata procesos con `kill -9` y el otro borra las reglas de ufw. Como ufw está activado, las conexiones que entren por la VPN (por ejemplo, una reverse shell) quedan bloqueadas hasta añadir una regla para ellas.
 - [ ] Máquinas virtuales Windows con KVM y virt-manager.
 - [ ] BIOS: ver si existe "Restore on AC Power Loss".
